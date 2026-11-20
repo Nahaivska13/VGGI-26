@@ -1,12 +1,12 @@
 'use strict';
 
-// ---------- векторні допоміжні функції ----------
+// ---------- vector helpers ----------
 const vsub   = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
 const vcross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 const vdot   = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const vlen   = a => Math.hypot(a[0], a[1], a[2]);
 
-// кут при вершині P у трикутнику PQR
+// angle at vertex P in triangle PQR
 function angleAt(P, Q, R) {
     const a = vsub(Q, P), b = vsub(R, P);
     const la = vlen(a), lb = vlen(b);
@@ -15,7 +15,7 @@ function angleAt(P, Q, R) {
     return Math.acos(c);
 }
 
-// Facet Angle Weighted average (варіант 15)
+// Facet Angle Weighted average (variant 15)
 function angleWeightedNormals(positions, indices) {
     const normals = new Array(positions.length).fill(0);
     const P = k => [positions[3*k], positions[3*k+1], positions[3*k+2]];
@@ -26,7 +26,7 @@ function angleWeightedNormals(positions, indices) {
 
         const n = vcross(vsub(B, A), vsub(C, A));
         const l = vlen(n);
-        if (l < 1e-12) continue;                 // вироджений трикутник
+        if (l < 1e-12) continue;
         const nn = [n[0]/l, n[1]/l, n[2]/l];
 
         const w = [
@@ -48,20 +48,31 @@ function angleWeightedNormals(positions, indices) {
     return normals;
 }
 
-// ---------- модель ----------
+// ---------- model ----------
 function Model(name) {
     this.name = name;
-    this.iVertexBuffer = gl.createBuffer();
-    this.iNormalBuffer = gl.createBuffer();
-    this.iIndexBuffer  = gl.createBuffer();
+    this.iVertexBuffer   = gl.createBuffer();
+    this.iNormalBuffer   = gl.createBuffer();
+    this.iTangentBuffer  = gl.createBuffer();
+    this.iTexCoordBuffer = gl.createBuffer();
+    this.idTextureDiffuse  = -1;
+    this.idTextureSpecular = -1;
+    this.idTextureNormal   = -1;
+    this.iIndexBuffer    = gl.createBuffer();
     this.count = 0;
 
-    this.BufferData = function (positions, normals, indices) {
+    this.BufferData = function (positions, normals, tangents, texcoords, indices) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.iVertexBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, this.iNormalBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.iTangentBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tangents), gl.STATIC_DRAW);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.iTexCoordBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(texcoords), gl.STATIC_DRAW);
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.iIndexBuffer);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
@@ -70,7 +81,9 @@ function Model(name) {
     }
 
     this.Draw = function () {
-        gl.uniform4fv(shProgram.iColor, [0.3, 0.7, 1.0, 1]);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.idTextureDiffuse);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.idTextureSpecular);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.idTextureNormal);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, this.iVertexBuffer);
         gl.vertexAttribPointer(shProgram.iAttribVertex, 3, gl.FLOAT, false, 0, 0);
@@ -79,6 +92,14 @@ function Model(name) {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.iNormalBuffer);
         gl.vertexAttribPointer(shProgram.iAttribNormal, 3, gl.FLOAT, false, 0, 0);
         gl.enableVertexAttribArray(shProgram.iAttribNormal);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.iTangentBuffer);
+        gl.vertexAttribPointer(shProgram.iAttribTangent, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(shProgram.iAttribTangent);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.iTexCoordBuffer);
+        gl.vertexAttribPointer(shProgram.iAttribTexCoord, 2, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(shProgram.iAttribTexCoord);
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.iIndexBuffer);
         gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);

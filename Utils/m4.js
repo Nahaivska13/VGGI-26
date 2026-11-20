@@ -30,7 +30,6 @@ const m4 = {
         return [sx,0,0,0,  0,sy,0,0,  0,0,sz,0,  0,0,0,1];
     },
 
-    // Rotation by angle (radians) around the given axis [x, y, z]
     axisRotation: function (axis, angle) {
         let x = axis[0], y = axis[1], z = axis[2];
         const n = Math.sqrt(x * x + y * y + z * z);
