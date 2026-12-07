@@ -10,16 +10,25 @@ uniform mat4 ModelViewProjectionMatrix;
 uniform mat4 ModelViewMatrix;
 uniform mat3 NormalMatrix;
 
+// CGW: scaling of texture coordinates around the point uTexCenter
+uniform vec2  uTexCenter;
+uniform float uTexScale;
+
 varying vec3 vPos;
 varying vec3 vN;
 varying vec3 vT;
-varying vec2 vUV;
+varying vec2 vUV;       // transformed (scaled) texture coordinates
+varying vec2 vUVRaw;    // original (u,v), used to draw the point marker
 
 void main() {
     vPos = (ModelViewMatrix * vec4(vertex, 1.0)).xyz;
     vN   = NormalMatrix * normal;
     vT   = NormalMatrix * tangent;
-    vUV  = tex;
+
+    // scale around the user specified point: uv' = (uv - c) / s + c
+    vUV    = (tex - uTexCenter) / uTexScale + uTexCenter;
+    vUVRaw = tex;
+
     gl_Position = ModelViewProjectionMatrix * vec4(vertex, 1.0);
 }`;
 
@@ -30,13 +39,21 @@ varying vec3 vPos;
 varying vec3 vN;
 varying vec3 vT;
 varying vec2 vUV;
+varying vec2 vUVRaw;
 
 uniform vec3 lightPos;       // eye space
+uniform vec2 uTexCenter;     // the user specified point in (u,v) space
 uniform sampler2D iTMU0;     // diffuse
 uniform sampler2D iTMU1;     // specular
 uniform sampler2D iTMU2;     // normal map
 
 void main() {
+    // marker of the scaling point
+    if (distance(vUVRaw, uTexCenter) < 0.012) {
+        gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
+        return;
+    }
+
     // Gram-Schmidt, PRIORITY TO TANGENT (variant 15):
     // T is kept, N is made orthogonal to T.
     vec3 T = normalize(vT);

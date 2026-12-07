@@ -11,7 +11,12 @@ let lightAngle = 0;             // current angle of the light on its circle
 let lightOn = true;             // is the light moving?
 let lastTime = performance.now();
 
-// Default texture set (three maps of one material)
+// ---- CGW: scaling of texture coordinates around a point ----
+let texCenter = [0.5, 0.5];     // user specified point in (u,v) space, both in [0,1]
+let texScale = 1.0;             // scale factor
+const STEP = 0.02;              // step of the point per key press
+
+// Default texture set (three maps of one material, from the Control task)
 const textureSets = {
     set1: {
         diffuse:  "./textures/diffuse.png",
@@ -60,6 +65,10 @@ function draw() {
         m[2]*lx + m[6]*ly + m[10]*lz + m[14],
     ];
     gl.uniform3fv(shProgram.iLightPos, lightEye);
+
+    // CGW: parameters of the texture coordinate scaling
+    gl.uniform2fv(shProgram.iTexCenter, texCenter);
+    gl.uniform1f(shProgram.iTexScale, texScale);
 
     surface.Draw();
 }
@@ -112,7 +121,7 @@ function CreateSurfaceData() {
             const v = j / nV;
             positions.push(...conePoint(u, v));
             tangents.push(...T);
-            texcoords.push(i / nU, v);
+            texcoords.push(i / nU, v);      // texture coordinates = normalized (u, v)
         }
     }
 
@@ -174,6 +183,8 @@ function initGL() {
     shProgram.iModelViewMatrix           = gl.getUniformLocation(prog, "ModelViewMatrix");
     shProgram.iNormalMatrix              = gl.getUniformLocation(prog, "NormalMatrix");
     shProgram.iLightPos                  = gl.getUniformLocation(prog, "lightPos");
+    shProgram.iTexCenter                 = gl.getUniformLocation(prog, "uTexCenter");
+    shProgram.iTexScale                  = gl.getUniformLocation(prog, "uTexScale");
 
     gl.uniform1i(gl.getUniformLocation(prog, "iTMU0"), 0);
     gl.uniform1i(gl.getUniformLocation(prog, "iTMU1"), 1);
@@ -214,14 +225,53 @@ function createProgram(gl, vShader, fShader) {
 // UI
 // ---------------------------------------------------------------
 
+function showTexParams() {
+    document.getElementById("valueCu").textContent = texCenter[0].toFixed(2);
+    document.getElementById("valueCv").textContent = texCenter[1].toFixed(2);
+    document.getElementById("valueScale").textContent = texScale.toFixed(2);
+    document.getElementById("sliderScale").value = texScale;
+}
+
+// move the scaling point along u (du) and v (dv), keeping it inside [0,1]
+function moveTexCenter(du, dv) {
+    texCenter[0] = Math.min(1, Math.max(0, texCenter[0] + du));
+    texCenter[1] = Math.min(1, Math.max(0, texCenter[1] + dv));
+    showTexParams();
+}
+
 function initUI() {
     const $ = id => document.getElementById(id);
 
-    // mesh density sliders with live values
+    // ---- CGW: scale slider, keyboard and on-screen keys ----
+    $("sliderScale").oninput = e => { texScale = +e.target.value; showTexParams(); };
+
+    window.addEventListener("keydown", e => {
+        switch (e.key.toLowerCase()) {
+            case "a": moveTexCenter(-STEP, 0); break;
+            case "d": moveTexCenter( STEP, 0); break;
+            case "w": moveTexCenter(0,  STEP); break;
+            case "s": moveTexCenter(0, -STEP); break;
+            default: return;
+        }
+        e.preventDefault();
+    });
+    $("keyA").onclick = () => moveTexCenter(-STEP, 0);
+    $("keyD").onclick = () => moveTexCenter( STEP, 0);
+    $("keyW").onclick = () => moveTexCenter(0,  STEP);
+    $("keyS").onclick = () => moveTexCenter(0, -STEP);
+
+    $("btnResetTex").onclick = () => {
+        texCenter = [0.5, 0.5];
+        texScale = 1.0;
+        showTexParams();
+    };
+    showTexParams();
+
+    // ---- mesh density ----
     $("sliderU").oninput = e => { nU = +e.target.value; $("valueU").textContent = nU; rebuildSurface(); };
     $("sliderV").oninput = e => { nV = +e.target.value; $("valueV").textContent = nV; rebuildSurface(); };
 
-    // replace one of the three textures with a user file
+    // ---- replace one of the three textures with a user file ----
     const bindFileInput = (inputId, nameId, texType) => {
         $(inputId).onchange = e => {
             const file = e.target.files[0];
@@ -235,7 +285,6 @@ function initUI() {
     bindFileInput("fileSpecular", "nameSpecular", "specular");
     bindFileInput("fileNormal",   "nameNormal",   "normal");
 
-    // back to the default three textures
     $("btnReset").onclick = () => {
         applyTextureSet("set1");
         $("nameDiffuse").textContent  = textureSets.set1.diffuse.replace("./", "");
@@ -244,7 +293,7 @@ function initUI() {
         ["fileDiffuse", "fileSpecular", "fileNormal"].forEach(id => $(id).value = "");
     };
 
-    // pause / resume light
+    // ---- pause / resume light ----
     $("btnLight").onclick = e => {
         lightOn = !lightOn;
         e.target.textContent = lightOn ? "Зупинити рух світла" : "Запустити рух світла";
